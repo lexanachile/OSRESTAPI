@@ -1,0 +1,91 @@
+services:
+  postgres:
+    image: postgres:latest
+    container_name: postgres_db
+    environment:
+      POSTGRES_PASSWORD: 1111
+    networks:
+      - osrestapi-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:latest
+    container_name: redis_cache
+    command: redis-server --requirepass 1111
+    networks:
+      - osrestapi-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "1111", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  task-service-1:
+    build:
+      context: .
+      dockerfile: Dockerfile.taskService
+    container_name: task_service_1
+    environment:
+      PORT: 8081
+      DB_HOST: postgres
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - osrestapi-net
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  task-service-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.taskService
+    container_name: task_service_2
+    environment:
+      PORT: 8082
+      DB_HOST: postgres
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - osrestapi-net
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    container_name: api_gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - task-service-1
+      - task-service-2
+    networks:
+      - osrestapi-net
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  osrestapi-net:
+    driver: bridge

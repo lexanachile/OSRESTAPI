@@ -1,0 +1,9 @@
+FROM golang:alpine AS builder
+WORKDIR /app
+COPY . .
+RUN go build -o task-app ./cmd/taskService/main.go
+
+FROM alpine:latest
+WORKDIR /root/
+COPY --from=builder /app/task-app .
+CMD ["./task-app"]
